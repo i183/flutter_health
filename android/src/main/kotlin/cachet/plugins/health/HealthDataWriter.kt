@@ -492,8 +492,16 @@ class HealthDataWriter(
                                                 ?: MealType.MEAL_TYPE_UNKNOWN
                         ),
                 )
-                healthConnectClient.insertRecords(list)
-                result.success(true)
+                val response = healthConnectClient.insertRecords(list)
+                // Android 仅写入一种 NUTRITION 类型，返回对应 uuidMap
+                val uuid = try {
+                    val ids = response.javaClass.getMethod("getRecordIdsList").invoke(response) as? List<*>
+                    ids?.firstOrNull()?.toString() ?: ""
+                } catch (_: Throwable) {
+                    ""
+                }
+                val uuidMap = mapOf(HealthConstants.NUTRITION to uuid)
+                result.success(mapOf("success" to true, "uuidMap" to uuidMap))
                 Log.i("FLUTTER_HEALTH::SUCCESS", "[Health Connect] Meal was successfully added!")
             } catch (e: Exception) {
                 Log.w(
@@ -502,7 +510,7 @@ class HealthDataWriter(
                 )
                 Log.w("FLUTTER_HEALTH::ERROR", e.message ?: "unknown error")
                 Log.w("FLUTTER_HEALTH::ERROR", e.stackTrace.toString())
-                result.success(false)
+                result.success(mapOf("success" to false, "uuidMap" to emptyMap<String, String>()))
             }
         }
     }

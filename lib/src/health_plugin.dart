@@ -770,9 +770,13 @@ class Health {
     return success ?? false;
   }
 
-  /// Saves meal record into Apple Health or Health Connect.
+  /// Saves meal record into Apple Health or Health Connect。
   ///
-  /// Returns true if successful, false otherwise.
+  /// 返回 [WriteMealResult]：
+  /// - [success]：是否成功；
+  /// - [uuidMap]：各 HealthDataType -> 写入记录的 uuid 映射。
+  ///   iOS 会包含多种营养相关的 `HealthDataType`（以及 `NUTRITION` 相关的关联记录），
+  ///   Android 仅写入一种 `NUTRITION` 类型。
   ///
   /// Parameters:
   ///  * [mealType] - the type of meal.
@@ -823,7 +827,7 @@ class Health {
   ///  * [water] - optional water information.
   ///  * [zinc] - optional zinc information.
   ///  * [recordingMethod] - the recording method of the data point.
-  Future<bool> writeMeal({
+  Future<WriteMealResult> writeMeal({
     required MealType mealType,
     required DateTime startTime,
     required DateTime endTime,
@@ -936,8 +940,20 @@ class Health {
       'zinc': zinc,
       'recordingMethod': recordingMethod.toInt(),
     };
-    bool? success = await _channel.invokeMethod('writeMeal', args);
-    return success ?? false;
+    final Map<String, dynamic>? res =
+        await _channel.invokeMapMethod<String, dynamic>('writeMeal', args);
+    final bool success = res?['success'] == true;
+    final Map<String, dynamic> rawMap =
+        (res?['uuidMap'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
+    final Map<HealthDataType, String> uuidMap = {};
+    rawMap.forEach((key, val) {
+      final type = HealthDataType.values.firstWhere(
+        (e) => e.name == key,
+        orElse: () => HealthDataType.NUTRITION,
+      );
+      uuidMap[type] = (val as String?) ?? '';
+    });
+    return WriteMealResult(success, uuidMap);
   }
 
   /// Save menstruation flow into Apple Health and Google Health Connect.
@@ -1726,4 +1742,11 @@ class WriteMealResult {
   final Map<HealthDataType, String> uuidMap;
 
   WriteMealResult(this.success, this.uuidMap);
+}
+
+class WriteWorkoutResult {
+  final bool success;
+  final Map<HealthDataType, String> uuidMap;
+
+  WriteWorkoutResult(this.success, this.uuidMap);
 }

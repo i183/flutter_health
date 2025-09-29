@@ -217,7 +217,54 @@ class HealthDataWriter {
             metadata[HKMetadataKeyFoodType] = "\(name!)"
         }
 
+        // key -> HealthDataType 映射（用于 uuidMap 键）
+        let keyToType: [String: String] = [
+            "calories": HealthConstants.DIETARY_ENERGY_CONSUMED,
+            "carbs": HealthConstants.DIETARY_CARBS_CONSUMED,
+            "protein": HealthConstants.DIETARY_PROTEIN_CONSUMED,
+            "fat": HealthConstants.DIETARY_FATS_CONSUMED,
+            "caffeine": HealthConstants.DIETARY_CAFFEINE,
+            "vitamin_a": HealthConstants.DIETARY_VITAMIN_A,
+            "b1_thiamine": HealthConstants.DIETARY_THIAMIN,
+            "b2_riboflavin": HealthConstants.DIETARY_RIBOFLAVIN,
+            "b3_niacin": HealthConstants.DIETARY_NIACIN,
+            "b5_pantothenic_acid": HealthConstants.DIETARY_PANTOTHENIC_ACID,
+            "b6_pyridoxine": HealthConstants.DIETARY_VITAMIN_B6,
+            "b7_biotin": HealthConstants.DIETARY_BIOTIN,
+            "b9_folate": HealthConstants.DIETARY_FOLATE,
+            "b12_cobalamin": HealthConstants.DIETARY_VITAMIN_B12,
+            "vitamin_c": HealthConstants.DIETARY_VITAMIN_C,
+            "vitamin_d": HealthConstants.DIETARY_VITAMIN_D,
+            "vitamin_e": HealthConstants.DIETARY_VITAMIN_E,
+            "vitamin_k": HealthConstants.DIETARY_VITAMIN_K,
+            "calcium": HealthConstants.DIETARY_CALCIUM,
+            "cholesterol": HealthConstants.DIETARY_CHOLESTEROL,
+            "chloride": HealthConstants.DIETARY_CHLORIDE,
+            "chromium": HealthConstants.DIETARY_CHROMIUM,
+            "copper": HealthConstants.DIETARY_COPPER,
+            // "fat_unsaturated"：HealthKit 不区分独立类型，已映射为单不饱和脂肪
+            "fat_unsaturated": HealthConstants.DIETARY_FAT_MONOUNSATURATED,
+            "fat_monounsaturated": HealthConstants.DIETARY_FAT_MONOUNSATURATED,
+            "fat_polyunsaturated": HealthConstants.DIETARY_FAT_POLYUNSATURATED,
+            "fat_saturated": HealthConstants.DIETARY_FAT_SATURATED,
+            // "fat_trans_monoenoic" 不支持，忽略
+            "fiber": HealthConstants.DIETARY_FIBER,
+            "iodine": HealthConstants.DIETARY_IODINE,
+            "iron": HealthConstants.DIETARY_IRON,
+            "magnesium": HealthConstants.DIETARY_MAGNESIUM,
+            "manganese": HealthConstants.DIETARY_MANGANESE,
+            "molybdenum": HealthConstants.DIETARY_MOLYBDENUM,
+            "phosphorus": HealthConstants.DIETARY_PHOSPHORUS,
+            "potassium": HealthConstants.DIETARY_POTASSIUM,
+            "selenium": HealthConstants.DIETARY_SELENIUM,
+            "sodium": HealthConstants.DIETARY_SODIUM,
+            "sugar": HealthConstants.DIETARY_SUGAR,
+            "water": HealthConstants.DIETARY_WATER,
+            "zinc": HealthConstants.DIETARY_ZINC,
+        ]
+
         var nutrition = Set<HKSample>()
+        var sampleMap = [String: HKSample]()
         for (key, identifier) in HealthConstants.NUTRITION_KEYS {
             let value = arguments[key] as? Double
             guard let unwrappedValue = value else { continue }
@@ -230,6 +277,9 @@ class HealthDataWriter {
                 quantity: HKQuantity(unit: unit, doubleValue: unwrappedValue), start: dateFrom,
                 end: dateTo, metadata: metadata)
             nutrition.insert(nutritionSample)
+            if let typeKey = keyToType[key] {
+                sampleMap[typeKey] = nutritionSample
+            }
         }
 
         if #available(iOS 15.0, *) {
@@ -244,12 +294,21 @@ class HealthDataWriter {
                     if let err = error {
                         print("Error Saving Meal Sample: \(err.localizedDescription)")
                     }
+                    var uuidMap = [String: String]()
+                    if success {
+                        // 关联本身（NUTRITION）
+                        uuidMap[HealthConstants.NUTRITION] = meal.uuid.uuidString
+                        // 各营养子项
+                        for (typeKey, sample) in sampleMap {
+                            uuidMap[typeKey] = sample.uuid.uuidString
+                        }
+                    }
                     DispatchQueue.main.async {
-                        result(success)
+                        result(["success": success, "uuidMap": uuidMap])
                     }
                 })
         } else {
-            result(false)
+            result(["success": false, "uuidMap": [:]])
         }
     }
 
