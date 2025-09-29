@@ -1773,16 +1773,4 @@ class Health {
   }
 }
 
-class HealthWriteResult {
-  final bool success;
-  final List<HealthUUIDInfo> uuids;
-
-  HealthWriteResult(this.success, this.uuids);
-}
-
-class HealthUUIDInfo {
-  final HealthDataType type;
-  final String uuid;
-
-  HealthUUIDInfo(this.type, this.uuid);
-}
+// HealthWriteResult 与 HealthUUIDInfo 已移动到 src/write_results.dart
