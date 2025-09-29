@@ -489,9 +489,9 @@ class Health {
 
   /// Write health data。
   ///
-  /// 返回 [WriteResult]，其中包含：
+  /// 返回 [HealthWriteResult]，其中包含：
   /// - [success]：是否写入成功；
-  /// - [uuid]：平台侧写入后生成的记录唯一标识；写入失败时为空字符串。
+  /// - [uuids]：本次写入涉及到的所有记录（含类型与 uuid）。一般单条写入仅包含 1 项。
   ///
   /// Parameters:
   ///  * [value] - the health data's value in double
@@ -508,7 +508,7 @@ class Health {
   ///
   /// Values for Sleep and Headache are ignored and will be automatically assigned
   /// the default value.
-  Future<WriteResult> writeHealthData({
+  Future<HealthWriteResult> writeHealthData({
     required double value,
     HealthDataUnit? unit,
     required HealthDataType type,
@@ -584,8 +584,26 @@ class Health {
     final Map<String, dynamic>? res =
         await _channel.invokeMapMethod<String, dynamic>('writeData', args);
     final bool success = res?['success'] == true;
-    final String uuid = (res?['uuid'] as String?) ?? '';
-    return WriteResult(success, uuid);
+    final List<dynamic> entries = (res?['uuids'] as List?) ?? const [];
+    final uuids = <HealthUUIDInfo>[];
+    if (entries.isNotEmpty) {
+      for (final e in entries) {
+        if (e is Map) {
+          final String typeStr = (e['type'] as String?) ?? type.name;
+          final String id = (e['uuid'] as String?) ?? '';
+          final hType = HealthDataType.values.firstWhere(
+            (x) => x.name == typeStr,
+            orElse: () => type,
+          );
+          uuids.add(HealthUUIDInfo(hType, id));
+        }
+      }
+    } else {
+      // 兼容旧结构
+      final String id = (res?['uuid'] as String?) ?? '';
+      uuids.add(HealthUUIDInfo(type, id));
+    }
+    return HealthWriteResult(success, uuids);
   }
 
   /// Deletes all records of the given [type] for a given period of time.
@@ -772,11 +790,11 @@ class Health {
 
   /// Saves meal record into Apple Health or Health Connect。
   ///
-  /// 返回 [WriteMealResult]：
+  /// 返回 [HealthWriteResult]：
   /// - [success]：是否成功；
-  /// - [uuidMap]：各 HealthDataType -> 写入记录的 uuid 映射。
-  ///   iOS 会包含多种营养相关的 `HealthDataType`（以及 `NUTRITION` 相关的关联记录），
-  ///   Android 仅写入一种 `NUTRITION` 类型。
+  /// - [uuids]：所有写入记录（包含类型与 uuid）。
+  ///   iOS：包含多种营养相关的 HealthDataType（以及 NUTRITION 关联记录）；
+  ///   Android：仅包含一种 NUTRITION 类型。
   ///
   /// Parameters:
   ///  * [mealType] - the type of meal.
@@ -826,8 +844,10 @@ class Health {
   ///  * [sugar] - optional sugar information.
   ///  * [water] - optional water information.
   ///  * [zinc] - optional zinc information.
-  ///  * [recordingMethod] - the recording method of the data point.
-  Future<WriteMealResult> writeMeal({
+  ///  * [recordingMethod] - the recording method of the data point。
+  ///
+  /// 返回 [HealthWriteResult]，其中 `uuids` 为本次写入的所有 HealthDataType 记录 ID 列表。
+  Future<HealthWriteResult> writeMeal({
     required MealType mealType,
     required DateTime startTime,
     required DateTime endTime,
@@ -943,17 +963,20 @@ class Health {
     final Map<String, dynamic>? res =
         await _channel.invokeMapMethod<String, dynamic>('writeMeal', args);
     final bool success = res?['success'] == true;
-    final Map<String, dynamic> rawMap =
-        (res?['uuidMap'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{};
-    final Map<HealthDataType, String> uuidMap = {};
-    rawMap.forEach((key, val) {
-      final type = HealthDataType.values.firstWhere(
-        (e) => e.name == key,
-        orElse: () => HealthDataType.NUTRITION,
-      );
-      uuidMap[type] = (val as String?) ?? '';
-    });
-    return WriteMealResult(success, uuidMap);
+    final List<dynamic> entries = (res?['uuids'] as List?) ?? const [];
+    final uuids = <HealthUUIDInfo>[];
+    for (final e in entries) {
+      if (e is Map) {
+        final String typeStr = (e['type'] as String?) ?? HealthDataType.NUTRITION.name;
+        final String id = (e['uuid'] as String?) ?? '';
+        final hType = HealthDataType.values.firstWhere(
+          (x) => x.name == typeStr,
+          orElse: () => HealthDataType.NUTRITION,
+        );
+        uuids.add(HealthUUIDInfo(hType, id));
+      }
+    }
+    return HealthWriteResult(success, uuids);
   }
 
   /// Save menstruation flow into Apple Health and Google Health Connect.
@@ -1503,9 +1526,13 @@ class Health {
     ),
   };
 
-  /// Write workout data to Apple Health or Google Health Connect.
+  /// Write workout data to Apple Health or Google Health Connect。
   ///
-  /// Returns true if the workout data was successfully added.
+  /// 返回 [HealthWriteResult]：
+  /// - [success]：是否成功；
+  /// - [uuids]：所有写入记录（包含类型与 uuid）。
+  ///   Android：可能包含 `WORKOUT`、可选的 `DISTANCE_DELTA`、`TOTAL_CALORIES_BURNED`；
+  ///   iOS：仅包含 `WORKOUT`。
   ///
   /// Parameters:
   ///  - [activityType] The type of activity performed.
@@ -1520,7 +1547,7 @@ class Health {
   ///  - [title] The title of the workout.
   ///    *ONLY FOR HEALTH CONNECT* Default value is the [activityType], e.g. "STRENGTH_TRAINING".
   ///  - [recordingMethod] The recording method of the data point, automatic by default (on iOS this can only be automatic or manual).
-  Future<bool> writeWorkoutData({
+  Future<HealthWriteResult> writeWorkoutData({
     required HealthWorkoutActivityType activityType,
     required DateTime start,
     required DateTime end,
@@ -1563,7 +1590,23 @@ class Health {
       'title': title,
       'recordingMethod': recordingMethod.toInt(),
     };
-    return await _channel.invokeMethod('writeWorkoutData', args) == true;
+    final Map<String, dynamic>? res = await _channel
+        .invokeMapMethod<String, dynamic>('writeWorkoutData', args);
+    final bool success = res?['success'] == true;
+    final List<dynamic> entries = (res?['uuids'] as List?) ?? const [];
+    final uuids = <HealthUUIDInfo>[];
+    for (final e in entries) {
+      if (e is Map) {
+        final String typeStr = (e['type'] as String?) ?? HealthDataType.WORKOUT.name;
+        final String id = (e['uuid'] as String?) ?? '';
+        final hType = HealthDataType.values.firstWhere(
+          (x) => x.name == typeStr,
+          orElse: () => HealthDataType.WORKOUT,
+        );
+        uuids.add(HealthUUIDInfo(hType, id));
+      }
+    }
+    return HealthWriteResult(success, uuids);
   }
 
   /// Check if the given [HealthWorkoutActivityType] is supported on the iOS platform
@@ -1730,23 +1773,16 @@ class Health {
   }
 }
 
-class WriteResult {
+class HealthWriteResult {
   final bool success;
+  final List<HealthUUIDInfo> uuids;
+
+  HealthWriteResult(this.success, this.uuids);
+}
+
+class HealthUUIDInfo {
+  final HealthDataType type;
   final String uuid;
 
-  WriteResult(this.success, this.uuid);
-}
-
-class WriteMealResult {
-  final bool success;
-  final Map<HealthDataType, String> uuidMap;
-
-  WriteMealResult(this.success, this.uuidMap);
-}
-
-class WriteWorkoutResult {
-  final bool success;
-  final Map<HealthDataType, String> uuidMap;
-
-  WriteWorkoutResult(this.success, this.uuidMap);
+  HealthUUIDInfo(this.type, this.uuid);
 }

@@ -72,9 +72,12 @@ class HealthDataWriter {
                 if let err = error {
                     print("Error Saving \(type) Sample: \(err.localizedDescription)")
                 }
-                let uuid = success ? sample.uuid.uuidString : ""
+                var entries: [[String: String]] = []
+                if success {
+                    entries.append(["type": type, "uuid": sample.uuid.uuidString])
+                }
                 DispatchQueue.main.async {
-                    result(["success": success, "uuid": uuid])
+                    result(["success": success, "uuids": entries])
                 }
             })
     }
@@ -294,21 +297,21 @@ class HealthDataWriter {
                     if let err = error {
                         print("Error Saving Meal Sample: \(err.localizedDescription)")
                     }
-                    var uuidMap = [String: String]()
+                    var entries: [[String: String]] = []
                     if success {
                         // 关联本身（NUTRITION）
-                        uuidMap[HealthConstants.NUTRITION] = meal.uuid.uuidString
+                        entries.append(["type": HealthConstants.NUTRITION, "uuid": meal.uuid.uuidString])
                         // 各营养子项
                         for (typeKey, sample) in sampleMap {
-                            uuidMap[typeKey] = sample.uuid.uuidString
+                            entries.append(["type": typeKey, "uuid": sample.uuid.uuidString])
                         }
                     }
                     DispatchQueue.main.async {
-                        result(["success": success, "uuidMap": uuidMap])
+                        result(["success": success, "uuids": entries])
                     }
                 })
         } else {
-            result(["success": false, "uuidMap": [:]])
+            result(["success": false, "uuids": []])
         }
     }
 
@@ -439,9 +442,12 @@ class HealthDataWriter {
                 if let err = error {
                     print("Error Saving Mindfulness Session: \(err.localizedDescription)")
                 }
-                let uuid = success ? sample.uuid.uuidString : ""
+                var entries: [[String: String]] = []
+                if success {
+                    entries.append(["type": HealthConstants.MINDFULNESS, "uuid": sample.uuid.uuidString])
+                }
                 DispatchQueue.main.async {
-                    result(["success": success, "uuid": uuid])
+                    result(["success": success, "uuids": entries])
                 }
             })
     }
@@ -493,8 +499,12 @@ class HealthDataWriter {
                 if let err = error {
                     print("Error Saving Workout. Sample: \(err.localizedDescription)")
                 }
+                var entries: [[String: String]] = []
+                if success {
+                    entries.append(["type": HealthConstants.WORKOUT, "uuid": workout.uuid.uuidString])
+                }
                 DispatchQueue.main.async {
-                    result(success)
+                    result(["success": success, "uuids": entries])
                 }
             })
     }

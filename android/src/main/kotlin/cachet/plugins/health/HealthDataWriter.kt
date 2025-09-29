@@ -11,6 +11,7 @@ import io.flutter.plugin.common.MethodChannel.Result
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import java.util.LinkedHashMap
 
 /**
  * Handles writing health data to Health Connect. Manages data insertion for various health metrics,
@@ -123,7 +124,7 @@ class HealthDataWriter(
         val record = createRecord(type, startTime, endTime, value, metadata)
 
         if (record == null) {
-            result.success(mapOf("success" to false, "uuid" to ""))
+            result.success(mapOf("success" to false, "uuids" to emptyList<Map<String, String>>()))
             return
         }
 
@@ -138,10 +139,11 @@ class HealthDataWriter(
                 } catch (_: Throwable) {
                     ""
                 }
-                result.success(mapOf("success" to true, "uuid" to uuid))
+                val entry = mapOf("type" to type, "uuid" to uuid)
+                result.success(mapOf("success" to true, "uuids" to listOf(entry)))
             } catch (e: Exception) {
                 Log.e("FLUTTER_HEALTH::ERROR", "Error writing $type: ${e.message}")
-                result.success(mapOf("success" to false, "uuid" to ""))
+                result.success(mapOf("success" to false, "uuids" to emptyList<Map<String, String>>()))
             }
         }
     }
@@ -222,8 +224,28 @@ class HealthDataWriter(
                     )
                 }
 
-                healthConnectClient.insertRecords(list)
-                result.success(true)
+                val response = healthConnectClient.insertRecords(list)
+                // Android 端会写入多条记录（WORKOUT、可选 DISTANCE_DELTA、TOTAL_CALORIES_BURNED），构造 uuidMap
+                val ids: List<*> = try {
+                    response.javaClass.getMethod("getRecordIdsList").invoke(response) as? List<*>
+                        ?: emptyList<Any>()
+                } catch (_: Throwable) { emptyList<Any>() }
+
+                var index = 0
+                val entries = mutableListOf<Map<String, String>>()
+                // Workout always first
+                val workoutUuid = if (index < ids.size) ids[index++].toString() else ""
+                entries.add(mapOf("type" to HealthConstants.WORKOUT, "uuid" to workoutUuid))
+                if (totalDistance != null) {
+                    val distanceUuid = if (index < ids.size) ids[index++].toString() else ""
+                    entries.add(mapOf("type" to HealthConstants.DISTANCE_DELTA, "uuid" to distanceUuid))
+                }
+                if (totalEnergyBurned != null) {
+                    val energyUuid = if (index < ids.size) ids[index++].toString() else ""
+                    entries.add(mapOf("type" to HealthConstants.TOTAL_CALORIES_BURNED, "uuid" to energyUuid))
+                }
+
+                result.success(mapOf("success" to true, "uuids" to entries))
                 Log.i("FLUTTER_HEALTH::SUCCESS", "[Health Connect] Workout was successfully added!")
             } catch (e: Exception) {
                 Log.w(
@@ -232,7 +254,7 @@ class HealthDataWriter(
                 )
                 Log.w("FLUTTER_HEALTH::ERROR", e.message ?: "unknown error")
                 Log.w("FLUTTER_HEALTH::ERROR", e.stackTrace.toString())
-                result.success(false)
+                result.success(mapOf("success" to false, "uuids" to emptyList<Map<String, String>>()))
             }
         }
     }
@@ -493,15 +515,15 @@ class HealthDataWriter(
                         ),
                 )
                 val response = healthConnectClient.insertRecords(list)
-                // Android 仅写入一种 NUTRITION 类型，返回对应 uuidMap
+                // Android 仅写入一种 NUTRITION 类型，返回对应 uuids 列表
                 val uuid = try {
                     val ids = response.javaClass.getMethod("getRecordIdsList").invoke(response) as? List<*>
                     ids?.firstOrNull()?.toString() ?: ""
                 } catch (_: Throwable) {
                     ""
                 }
-                val uuidMap = mapOf(HealthConstants.NUTRITION to uuid)
-                result.success(mapOf("success" to true, "uuidMap" to uuidMap))
+                val entries = listOf(mapOf("type" to HealthConstants.NUTRITION, "uuid" to uuid))
+                result.success(mapOf("success" to true, "uuids" to entries))
                 Log.i("FLUTTER_HEALTH::SUCCESS", "[Health Connect] Meal was successfully added!")
             } catch (e: Exception) {
                 Log.w(
@@ -510,7 +532,7 @@ class HealthDataWriter(
                 )
                 Log.w("FLUTTER_HEALTH::ERROR", e.message ?: "unknown error")
                 Log.w("FLUTTER_HEALTH::ERROR", e.stackTrace.toString())
-                result.success(mapOf("success" to false, "uuidMap" to emptyMap<String, String>()))
+                result.success(mapOf("success" to false, "uuids" to emptyList<Map<String, String>>()))
             }
         }
     }
