@@ -72,8 +72,9 @@ class HealthDataWriter {
                 if let err = error {
                     print("Error Saving \(type) Sample: \(err.localizedDescription)")
                 }
+                let uuid = success ? sample.uuid.uuidString : ""
                 DispatchQueue.main.async {
-                    result(success)
+                    result(["success": success, "uuid": uuid])
                 }
             })
     }
@@ -379,8 +380,9 @@ class HealthDataWriter {
                 if let err = error {
                     print("Error Saving Mindfulness Session: \(err.localizedDescription)")
                 }
+                let uuid = success ? sample.uuid.uuidString : ""
                 DispatchQueue.main.async {
-                    result(success)
+                    result(["success": success, "uuid": uuid])
                 }
             })
     }

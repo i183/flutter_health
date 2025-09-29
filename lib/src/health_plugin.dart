@@ -487,9 +487,11 @@ class Health {
     return bmiHealthPoints;
   }
 
-  /// Write health data.
+  /// Write health data。
   ///
-  /// Returns true if successful, false otherwise.
+  /// 返回 [WriteResult]，其中包含：
+  /// - [success]：是否写入成功；
+  /// - [uuid]：平台侧写入后生成的记录唯一标识；写入失败时为空字符串。
   ///
   /// Parameters:
   ///  * [value] - the health data's value in double
@@ -506,7 +508,7 @@ class Health {
   ///
   /// Values for Sleep and Headache are ignored and will be automatically assigned
   /// the default value.
-  Future<bool> writeHealthData({
+  Future<WriteResult> writeHealthData({
     required double value,
     HealthDataUnit? unit,
     required HealthDataType type,
@@ -579,8 +581,11 @@ class Health {
       'clientRecordId': clientRecordId,
       'clientRecordVersion': clientRecordVersion,
     };
-    bool? success = await _channel.invokeMethod('writeData', args);
-    return success ?? false;
+    final Map<String, dynamic>? res =
+        await _channel.invokeMapMethod<String, dynamic>('writeData', args);
+    final bool success = res?['success'] == true;
+    final String uuid = (res?['uuid'] as String?) ?? '';
+    return WriteResult(success, uuid);
   }
 
   /// Deletes all records of the given [type] for a given period of time.
@@ -744,13 +749,14 @@ class Health {
     bool? success;
 
     if (Platform.isIOS) {
-      success = await writeHealthData(
+      success = (await writeHealthData(
         value: saturation,
         type: HealthDataType.BLOOD_OXYGEN,
         startTime: startTime,
         endTime: endTime,
         recordingMethod: recordingMethod,
-      );
+      ))
+          .success;
     } else if (Platform.isAndroid) {
       Map<String, dynamic> args = {
         'value': saturation,
@@ -1706,4 +1712,18 @@ class Health {
       HealthWorkoutActivityType.OTHER,
     }.contains(type);
   }
+}
+
+class WriteResult {
+  final bool success;
+  final String uuid;
+
+  WriteResult(this.success, this.uuid);
+}
+
+class WriteMealResult {
+  final bool success;
+  final Map<HealthDataType, String> uuidMap;
+
+  WriteMealResult(this.success, this.uuidMap);
 }

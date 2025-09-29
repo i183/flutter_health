@@ -123,17 +123,25 @@ class HealthDataWriter(
         val record = createRecord(type, startTime, endTime, value, metadata)
 
         if (record == null) {
-            result.success(false)
+            result.success(mapOf("success" to false, "uuid" to ""))
             return
         }
 
         scope.launch {
             try {
-                healthConnectClient.insertRecords(listOf(record))
-                result.success(true)
+                val response = healthConnectClient.insertRecords(listOf(record))
+                // 获取插入后的记录ID；若不可用则返回空字符串
+                val uuid = try {
+                    // 优先尝试 recordIdsList.firstOrNull()
+                    val ids = response.javaClass.getMethod("getRecordIdsList").invoke(response) as? List<*>
+                    ids?.firstOrNull()?.toString() ?: ""
+                } catch (_: Throwable) {
+                    ""
+                }
+                result.success(mapOf("success" to true, "uuid" to uuid))
             } catch (e: Exception) {
                 Log.e("FLUTTER_HEALTH::ERROR", "Error writing $type: ${e.message}")
-                result.success(false)
+                result.success(mapOf("success" to false, "uuid" to ""))
             }
         }
     }
@@ -289,7 +297,35 @@ class HealthDataWriter(
      * @param result Flutter result callback returning success status
      */
     fun writeBloodOxygen(call: MethodCall, result: Result) {
-        writeData(call, result)
+        val type = BLOOD_OXYGEN
+        val startTime = call.argument<Long>("startTime")!!
+        val endTime = call.argument<Long>("endTime")!!
+        val value = call.argument<Double>("value")!!
+        val recordingMethod = call.argument<Int>("recordingMethod")!!
+        val clientRecordId: String? = call.argument("clientRecordId")
+        val clientRecordVersion: Double? = call.argument<Double>("clientRecordVersion")
+        val deviceType: Int? = call.argument<Int>("deviceType")
+
+        scope.launch {
+            try {
+                val metadata: Metadata = buildMetadata(
+                        recordingMethod = recordingMethod,
+                        clientRecordId = clientRecordId,
+                        clientRecordVersion = clientRecordVersion?.toLong(),
+                        deviceType = deviceType,
+                )
+                val record = createRecord(type, startTime, endTime, value, metadata)
+                if (record == null) {
+                    result.success(false)
+                    return@launch
+                }
+                healthConnectClient.insertRecords(listOf(record))
+                result.success(true)
+            } catch (e: Exception) {
+                Log.e("FLUTTER_HEALTH::ERROR", "Error writing $type: ${e.message}")
+                result.success(false)
+            }
+        }
     }
 
     /**
@@ -300,7 +336,35 @@ class HealthDataWriter(
      * @param result Flutter result callback returning success status
      */
     fun writeMenstruationFlow(call: MethodCall, result: Result) {
-        writeData(call, result)
+        val type = MENSTRUATION_FLOW
+        val startTime = call.argument<Long>("startTime")!!
+        val endTime = call.argument<Long>("endTime")!!
+        val value = call.argument<Double>("value")!!.toDouble()
+        val recordingMethod = call.argument<Int>("recordingMethod")!!
+        val clientRecordId: String? = call.argument("clientRecordId")
+        val clientRecordVersion: Double? = call.argument<Double>("clientRecordVersion")
+        val deviceType: Int? = call.argument<Int>("deviceType")
+
+        scope.launch {
+            try {
+                val metadata: Metadata = buildMetadata(
+                        recordingMethod = recordingMethod,
+                        clientRecordId = clientRecordId,
+                        clientRecordVersion = clientRecordVersion?.toLong(),
+                        deviceType = deviceType,
+                )
+                val record = createRecord(type, startTime, endTime, value, metadata)
+                if (record == null) {
+                    result.success(false)
+                    return@launch
+                }
+                healthConnectClient.insertRecords(listOf(record))
+                result.success(true)
+            } catch (e: Exception) {
+                Log.e("FLUTTER_HEALTH::ERROR", "Error writing $type: ${e.message}")
+                result.success(false)
+            }
+        }
     }
 
     /**
