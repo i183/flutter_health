@@ -1771,6 +1771,36 @@ class Health {
       HealthWorkoutActivityType.OTHER,
     }.contains(type);
   }
-}
 
-// HealthWriteResult 与 HealthUUIDInfo 已移动到 src/write_results.dart
+  Future<HealthAuthorizationRequestStatus> getRequestStatusForAuthorization({
+    required List<HealthDataType> readTypes,
+    required List<HealthDataType> writeTypes,
+  }) async {
+    // Android 暂无等价 API，直接返回 unknown
+    if (Platform.isAndroid) return HealthAuthorizationRequestStatus.unknown;
+
+    try {
+      final args = <String, dynamic>{
+        'readTypes': readTypes.map((e) => e.name).toList(),
+        'writeTypes': writeTypes.map((e) => e.name).toList(),
+      };
+      final int? status = await _channel.invokeMethod<int>(
+        'getRequestStatusForAuthorization',
+        args,
+      );
+      switch (status) {
+        case 1:
+          return HealthAuthorizationRequestStatus.shouldRequest;
+        case 2:
+          return HealthAuthorizationRequestStatus.unnecessary;
+        default:
+          return HealthAuthorizationRequestStatus.unknown;
+      }
+    } catch (e) {
+      debugPrint(
+        '$runtimeType - Exception in getRequestStatusForAuthorization(): $e',
+      );
+      return HealthAuthorizationRequestStatus.unknown;
+    }
+  }
+}

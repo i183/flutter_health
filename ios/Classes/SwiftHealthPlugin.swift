@@ -85,6 +85,15 @@ public class SwiftHealthPlugin: NSObject, FlutterPlugin {
             
         case "getTotalStepsInInterval":
             healthDataReader.getTotalStepsInInterval(call: call, result: result)
+        
+        case "getRequestStatusForAuthorization":
+            do {
+                try healthDataOperations.getRequestStatusForAuthorization(call: call, result: result)
+            } catch {
+                result(FlutterError(code: "AUTH_STATUS_ERROR",
+                                    message: "Error getting request status: \(error.localizedDescription)",
+                                    details: nil))
+            }
             
         case "writeData":
             do {

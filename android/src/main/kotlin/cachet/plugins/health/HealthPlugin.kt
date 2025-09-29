@@ -155,6 +155,9 @@ class HealthPlugin(private var channel: MethodChannel? = null) :
             "getIntervalData" -> dataReader.getIntervalData(call, result)
             "getAggregateData" -> dataReader.getAggregateData(call, result)
             "getTotalStepsInInterval" -> dataReader.getTotalStepsInInterval(call, result)
+            
+            // Authorization request status (not available on Android; return unknown)
+            "getRequestStatusForAuthorization" -> result.success(0)
 
             // Writing data
             "writeData" -> dataWriter.writeData(call, result)

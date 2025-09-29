@@ -25,6 +25,62 @@ class HealthDataOperations {
         self.nutritionList = nutritionList
     }
 
+    /// Get request status for authorization for given read/write types (iOS only)
+    /// - Parameters:
+    ///   - call: Flutter method call
+    ///   - result: Flutter result callback
+    func getRequestStatusForAuthorization(call: FlutterMethodCall, result: @escaping FlutterResult) throws {
+        guard let arguments = call.arguments as? NSDictionary,
+              let readTypes = arguments["readTypes"] as? [String],
+              let writeTypes = arguments["writeTypes"] as? [String] else {
+            throw PluginError(message: "Invalid Arguments!")
+        }
+
+        if #available(iOS 12.0, *) {
+            var typesToRead = Set<HKObjectType>()
+            var typesToShare = Set<HKSampleType>()
+
+            // Expand read types
+            for key in readTypes {
+                if key == HealthConstants.NUTRITION {
+                    for nutritionType in nutritionList {
+                        if let t = dataTypesDict[nutritionType] { typesToRead.insert(t) }
+                    }
+                } else {
+                    if let t = dataTypesDict[key] { typesToRead.insert(t) }
+                    if let c = characteristicsTypesDict[key] { typesToRead.insert(c) }
+                }
+            }
+
+            // Expand write types
+            for key in writeTypes {
+                if key == HealthConstants.NUTRITION {
+                    for nutritionType in nutritionList {
+                        if let t = dataTypesDict[nutritionType] { typesToShare.insert(t) }
+                    }
+                } else if let t = dataTypesDict[key] {
+                    typesToShare.insert(t)
+                }
+            }
+
+            healthStore.getRequestStatusForAuthorization(toShare: typesToShare, read: typesToRead) { status, error in
+                var value = 0 // unknown
+                if error == nil {
+                    switch status {
+                    case .shouldRequest: value = 1
+                    case .unnecessary: value = 2
+                    default: value = 0
+                    }
+                }
+                DispatchQueue.main.async {
+                    result(value)
+                }
+            }
+        } else {
+            result(0) // unknown on iOS < 12.0
+        }
+    }
+
     /// Check if HealthKit is available on the device
     /// - Parameters:
     ///   - call: Flutter method call
