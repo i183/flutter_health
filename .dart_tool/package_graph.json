@@ -5,7 +5,7 @@
   "packages": [
     {
       "name": "health",
-      "version": "13.2.0",
+      "version": "13.2.1",
       "dependencies": [
         "carp_serializable",
         "device_info_plus",

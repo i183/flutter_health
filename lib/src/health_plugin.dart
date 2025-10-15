@@ -1772,6 +1772,10 @@ class Health {
     }.contains(type);
   }
 
+  bool isWorkoutOnIOS(HealthWorkoutActivityType type) => _isOnIOS(type);
+
+  bool isWorkoutOnAndroid(HealthWorkoutActivityType type) => _isOnAndroid(type);
+
   Future<HealthAuthorizationRequestStatus> getRequestStatusForAuthorization({
     required List<HealthDataType> readTypes,
     required List<HealthDataType> writeTypes,
